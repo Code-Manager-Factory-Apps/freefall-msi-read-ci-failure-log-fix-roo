@@ -1,68 +1,110 @@
 {
   "status": "blocked",
-  "reason": "GitHub publication could not be attempted: this lane has no configured Git remote, gh auth status reports no logged-in GitHub host, and this lane is prohibited from running git push.",
-  "repository": "Code-Manager-Factory-Apps/freefall-v0-6-0-windows-msi-signed-rebui",
-  "remote_main_verified": false,
-  "workflow": ".github/workflows/build-signed-msi.yml",
-  "workflow_run_id": null,
-  "workflow_conclusion": null,
-  "release_tag": "v0.6.0-signed",
-  "release_verified": false,
-  "assets": {
-    "Freefall-windows-x64.msi": {
-      "present": false,
-      "http_status": null,
-      "size_bytes": null,
-      "sha256": null,
-      "sha256_verified": false
+  "repository": "Code-Manager-Factory-Apps/freefall-msi-fix-the-wrapper-wix-repack",
+  "verified_at_utc": "2026-12-31",
+  "workflow": {
+    "path": ".github/workflows/build-signed-msi.yml",
+    "live_main_contents": "not_found",
+    "verification": "GitHub Contents API returned 404 for this path at ref main. The path is named by historical workflow-run records, but current presence on main is not verified."
+  },
+  "remote_main": {
+    "branch": "main",
+    "sha": "f28ae6c4afe94766d4f8a4a488d7f82f28cb44c4",
+    "verified": true,
+    "matches_handoff_sha": false,
+    "handoff_sha": "9486cbe5b1355a7e04dac21141fef679da846cee"
+  },
+  "workflow_run": {
+    "run_id": 52996219859,
+    "run_url": "https://github.com/Code-Manager-Factory-Apps/freefall-msi-fix-the-wrapper-wix-repack/actions/runs/52996219859",
+    "head_branch": "main",
+    "head_sha": "9486cbe5b1355a7e04dac21141fef679da846cee",
+    "attempt": 1,
+    "conclusion": "failure",
+    "workflow_name": "Build, Sign, Scan, and Publish Freefall v0.6.0 Windows MSI",
+    "workflow_path": ".github/workflows/build-signed-msi.yml",
+    "matches_handoff": {
+      "head_sha": true,
+      "branch": true,
+      "attempt": true,
+      "conclusion": false,
+      "reason": "Observed run is the historical failing run; no successful run for the current main SHA was found in the public main-branch run listing."
     },
-    "evidence-bundle.json": {
-      "present": false,
-      "scans_verified": false,
-      "review_verdicts_verified": false,
-      "required_reviews": [
-        "security-auditor",
-        "code-reviewer",
-        "red-team-review"
-      ]
-    }
-  },
-  "local_tree": {
-    "restored_paths_tracked": [
-      ".github/workflows/build-signed-msi.yml",
-      ".gitignore",
-      "scripts/",
-      "reviews/",
-      "features/",
-      "data/",
-      "docs/",
-      "public-cert/",
-      "shared/"
-    ],
-    "remote_main_presence_verified": false
-  },
-  "acceptance_gate": {
-    "command": "python3 scripts/acceptance_gate.py --root . --strict",
-    "status": "FAIL",
-    "exit_code": 1,
-    "passed_checks": [
-      "release_tooling",
-      "validate_inputs",
-      "secret_hygiene",
-      "repository_symlinks",
-      "workflow_present"
-    ],
-    "failed_checks": [
-      "live_release_msi",
-      "release_sha256",
-      "authenticode",
-      "content_diff",
-      "scan:microsoftdefender",
-      "scan:clamav",
-      "scan:virustotal",
-      "review:security-auditor",
-      "review:code-reviewer",
-      "review:red-team-review"
+    "jobs": [
+      {
+        "name": "Build and Sign Windows MSI",
+        "conclusion": "failure",
+        "failed_step": "Build and self-sign MSI",
+        "release_upload_step": "skipped"
+      },
+      {
+        "name": "Linux ClamAV, VirusTotal, Hygiene, and Evidence Bundle",
+        "conclusion": "skipped"
+      },
+      {
+        "name": "Publish Release v0.6.0-signed and Run Strict Gate",
+        "conclusion": "skipped"
+      }
     ]
-  }
+  },
+  "release": {
+    "tag": "v0.6.0-signed",
+    "url": null,
+    "is_draft": null,
+    "published": false,
+    "verification": "GitHub Releases API returned 404 for this tag. The only release returned by the repository release listing was v0.1.12311610 with no assets; it is unrelated and excluded."
+  },
+  "assets": [
+    {
+      "name": "Freefall-windows-x64.msi",
+      "required": true,
+      "present": false,
+      "uploaded_state": null,
+      "size_bytes": null,
+      "downloaded_bytes": null,
+      "sha256": null,
+      "sha256_verified_against_evidence": false,
+      "verification": "No target release asset record or download URL exists because the required release tag was not found."
+    },
+    {
+      "name": "Freefall-v0.6.0-SelfSigned.cer",
+      "required": true,
+      "present": false,
+      "uploaded_state": null,
+      "size_bytes": null,
+      "downloaded_bytes": null,
+      "sha256": null,
+      "sha256_verified_against_evidence": false,
+      "verification": "No target release asset record or download URL exists because the required release tag was not found."
+    },
+    {
+      "name": "evidence-bundle.json",
+      "required": true,
+      "present": false,
+      "uploaded_state": null,
+      "size_bytes": null,
+      "downloaded_bytes": null,
+      "sha256": null,
+      "evidence_parsed": false,
+      "verification": "No target release asset record or download URL exists because the required release tag was not found."
+    }
+  ],
+  "checks": {
+    "main_tip_current_and_verified": true,
+    "workflow_present_on_main": false,
+    "successful_run_on_current_main": false,
+    "published_target_release": false,
+    "required_assets_present": false,
+    "asset_api_sizes_match_downloaded_lengths": "unverified",
+    "msi_hash_matches_evidence": "unverified",
+    "release_job_upload_records_for_target_build": false,
+    "stale_release_assets_excluded": true
+  },
+  "blockers": [
+    "The current public main SHA is f28ae6c4afe94766d4f8a4a488d7f82f28cb44c4, not the handoff run SHA 9486cbe5b1355a7e04dac21141fef679da846cee.",
+    "The workflow file is not found by the GitHub Contents API at main.",
+    "No successful run on the current main SHA was observed; the recorded run for 9486cbe5b1355a7e04dac21141fef679da846cee failed at Build and self-sign MSI, and all later build, evidence, and publish jobs were skipped.",
+    "The v0.6.0-signed release tag is not found, so required assets cannot be downloaded or independently size/hash checked.",
+    "This lane has no authenticated gh session and is prohibited from pushing; it cannot repair main or publish a release."
+  ]
 }
