@@ -1,19 +1,14 @@
 import { badge, clear, copyButton, el } from '../../shared/dom.js';
 import { formatTimestamp } from '../../shared/format.js';
 
-function safeUrl(value) {
-  if (typeof value !== 'string' || !value.trim()) return null;
-  const trimmed = value.trim();
-  if (trimmed.startsWith('/') || trimmed.startsWith('./') || trimmed.startsWith('../')) {
-    return trimmed;
-  }
+function certificateUrl(release, url) {
+  if (release.msi_verified !== true || release.sha256_match !== true) return null;
   try {
-    const parsed = new URL(trimmed, 'https://example.invalid');
-    if (parsed.protocol === 'https:' || parsed.protocol === 'http:') return trimmed;
+    const parsed = new URL(url);
+    return parsed.protocol === 'https:' ? parsed.href : null;
   } catch {
     return null;
   }
-  return null;
 }
 
 function makeCodeBlock(codeText, copyLabel) {
@@ -48,8 +43,8 @@ export function renderTrustGuide(container, data) {
 
   const cerFilename = 'Freefall-v0.6.0-SelfSigned.cer';
   const msiFilename = release.msi_filename || 'Freefall-windows-x64.msi';
-  const cerUrl = safeUrl(release.cert_cer_url) || safeUrl(cert.public_cer_path);
-  const pemUrl = safeUrl(release.cert_pem_url) || safeUrl(cert.public_pem_path);
+  const cerUrl = certificateUrl(release, release.cert_cer_url);
+  const pemUrl = certificateUrl(release, release.cert_pem_url);
   const hasCertMetadata = Boolean(cert.thumbprint_sha1 || cert.sha256_fingerprint || cert.subject);
 
   container.append(

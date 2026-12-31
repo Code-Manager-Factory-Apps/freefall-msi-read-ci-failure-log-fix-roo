@@ -45,7 +45,7 @@ The GitHub Release `v0.6.0-signed` publishes all 6 verified assets:
 
 ## CI/CD Pipeline (`.github/workflows/build-signed-msi.yml`)
 
-The root workflow [`.github/workflows/build-signed-msi.yml`](.github/workflows/build-signed-msi.yml) is preserved on `main`, uses 40-character commit-SHA action pins, enforces minimal per-job permissions, and contains zero expression interpolation inside `run:` blocks:
+The root workflow [`.github/workflows/build-signed-msi.yml`](.github/workflows/build-signed-msi.yml) must be retained on `main`. It uses 40-character commit-SHA action pins, enforces minimal per-job permissions, and contains zero expression interpolation inside `run:` blocks:
 
 1. **`build-and-sign-windows` (`windows-latest`, `contents: read`)**
    - Checks out upstream `walidboulanouar/freefall` at `fa158a33c32015ba89e0bc81e23e38678ca09824` and asserts `HEAD`.
@@ -53,6 +53,7 @@ The root workflow [`.github/workflows/build-signed-msi.yml`](.github/workflows/b
    - Verifies Authenticode (`Get-AuthenticodeSignature` + `signtool verify /pa /v`) and runs Microsoft Defender (`MpCmdRun.exe`) via `scripts/verify-and-scan-msi.ps1`.
    - Compares extracted MSI contents (`msiexec /a`) against upstream `v0.6.0` via `scripts/compare-msi-contents.ps1`.
 2. **`scan-and-verify-linux` (`ubuntu-latest`, `contents: read`)**
+   - Runs the prepublication gate on the generated bundle before the publish job can start. All three reviews must approve the release.
    - Updates ClamAV (`freshclam`) and scans both `Freefall-windows-x64.msi` and its extracted payload (`clamscan`).
    - Runs VirusTotal hash lookup (`scripts/vt_hash_lookup.py`), secret hygiene scan (`scripts/check_secret_hygiene.py`), and renders `data/evidence.json`, `evidence-bundle.json`, and `SHA256SUMS.txt` (`scripts/render_evidence_bundle.py`).
 3. **`publish-release-and-verify` (`ubuntu-latest`, `contents: write`)**
@@ -66,5 +67,5 @@ The root workflow [`.github/workflows/build-signed-msi.yml`](.github/workflows/b
 ## Secret Hygiene & Adversarial Reviews
 
 - **Zero private key exposure:** Signing keys are generated ephemerally in the Windows runner's temporary store/directory and deleted in a `finally` block. Only the public `.cer` and `.pem` certificates are exported.
-- **Secret hygiene gate:** `scripts/check_secret_hygiene.py` scans the repository and build outputs for private keys, `.pfx`/`.p12`/`.key` files, tokens, passwords, and symlinks.
+- **Secret hygiene gate:** `scripts/check_secret_hygiene.py` scans the repository and build outputs for private keys, `.pfx`/`.p12`/`.key`/`.pvk` files, tokens, passwords, and symlinks.
 - **Adversarial reviews:** Three independent reviews—Security Auditor (`reviews/security-auditor.md`), Code Reviewer (`reviews/code-reviewer.md`), and Red-Team Review (`reviews/red-team-review.md`)—are recorded in `data/reviews.json` and surfaced on the trust portal (`index.html`).

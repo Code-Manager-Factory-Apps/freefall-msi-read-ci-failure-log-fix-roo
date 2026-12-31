@@ -10,13 +10,14 @@
   - **Branch / SHA / Attempt:** `main` / `9486cbe5b1355a7e04dac21141fef679da846cee` / attempt `1`
   - **Conclusion:** `failure`
   - **Failed job & step:** Job `Build and Sign Windows MSI` failed at step `Build and self-sign MSI` (release upload step `skipped`). Downstream jobs `Linux ClamAV, VirusTotal, Hygiene, and Evidence Bundle` and `Publish Release v0.6.0-signed and Run Strict Gate` were `skipped`.
-- **Quoted failing line & root cause:** **Unretrieved / unknown.** Anonymous access to GitHub Actions logs returns HTTP 403 / requires sign-in, and `gh auth status` reports no authenticated GitHub host. Because no authenticated push to `main` could be performed from this lane, the `diag` log-capture workflow could not run on GitHub Actions to publish `out/build.log`. No failing line from the step log was observed, so no root-cause diagnosis or wrapper fix could be verified against CI output.
+- The public [check annotation](https://api.github.com/repos/Code-Manager-Factory-Apps/freefall-msi-fix-the-wrapper-wix-repack/check-runs/164091327740/annotations) says “Process completed with exit code 1.” Both job and run log endpoints returned HTTP 403. No artifact or diag log was available. The failing command and root cause remain unknown.
 
-## 2. Local File-Level Changes (Unpushed)
+## 2. Local changes awaiting GitHub access
 
-- [`.github/workflows/build-signed-msi.yml`](.github/workflows/build-signed-msi.yml) (commit `645d2d1`): Restored the workflow locally and updated `Build and self-sign MSI` to tee output to `out/build.log`, upload `build-failure-log`, and add a `publish-build-failure-log` job on failure to push a redacted log to `diag`.
-- [`scripts/build-and-sign-msi.ps1`](scripts/build-and-sign-msi.ps1): Unchanged from baseline commit `3901002`; no speculative wrapper edit was made without the observed CI error line.
-- [`release-verification-report.json`](release-verification-report.json) (commit `9311909`): Independent live verification report recorded against the public GitHub API.
+- Restored the workflow and signing wrapper from 9486cbe5, including the pinned WiX UI extension and LicenseRtf. Added build.log capture, exception details, and a separate job to push checked diagnostics to diag on build failure.
+- Switched timestamp URLs to HTTPS, recorded certificate metadata and added key-file checks. Input validation requires the workflow.
+- Corrected the pipeline repository and normalized review, signature, scan, comparison and hygiene evidence. The workflow now checks these before uploading assets and checks the live MSI after upload. The three recorded reviews lack approval.
+- Fixed portal links, size formatting, review badges and layout. The release remains blocked.
 
 ## 3. Live `main` & Workflow Verification
 
@@ -39,7 +40,4 @@ Per [`release-verification-report.json`](release-verification-report.json) (veri
 
 ## 5. Unresolved Blockers
 
-1. **No GitHub authentication or push capability in this lane:** `gh auth status` reports no logged-in GitHub host, `git remote -v` is empty, and worker lanes are prohibited from running `git push`.
-2. **CI failure log inaccessible:** Without an authenticated token or a pushed `diag` run on `main`, the failing line inside `Build and self-sign MSI` (run `52996219859`) cannot be retrieved.
-3. **Live `main` out of sync:** Remote `main` is at `f28ae6c4afe94766d4f8a4a488d7f82f28cb44c4` without `.github/workflows/build-signed-msi.yml` (HTTP 404).
-4. **Target release unpublished:** `v0.6.0-signed` returns HTTP 404, so no MSI, `.cer`, or `evidence-bundle.json` exists to download or verify.
+GitHub CLI has no authenticated account and a dry-run push from a temporary clone failed for lack of credentials. Access to the Actions logs and permission to update main and workflows are needed to diagnose the failure and run Windows CI. No push or release was performed.

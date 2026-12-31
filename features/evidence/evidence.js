@@ -317,7 +317,7 @@ function renderHygieneCard(hygiene) {
     el('div', { className: 'section-heading' }, [
       el('div', {}, [
         el('h3', { text: 'Secret & Symlink Hygiene' }),
-        el('p', { text: 'Automated scan confirming no private keys, .pfx/.p12/.key files, tokens, passwords, or symlinks exist in public surfaces.' }),
+        el('p', { text: 'Automated scan confirming no private keys, .pfx/.p12/.key/.pvk files, tokens, passwords, or symlinks exist in public surfaces.' }),
       ]),
       badge(status, statusClass(status).replace('status-', '')),
     ]),

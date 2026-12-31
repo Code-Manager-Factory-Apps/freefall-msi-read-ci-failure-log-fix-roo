@@ -92,7 +92,7 @@ export function renderDownloads(container, data, options = {}) {
   const release = evidence?.release ?? {};
   const upstream = evidence?.upstream ?? {};
   const msiUrl = safeUrl(release.msi_url);
-  const isVerified = release.msi_verified === true && Boolean(msiUrl);
+  const isVerified = release.msi_verified === true && release.sha256_match === true && Boolean(msiUrl);
   const status = evidence?.msi_release_status ?? (isVerified ? 'published' : 'pending_workflow');
 
   const bannerTarget = options?.banner ?? (typeof document !== 'undefined' ? document.getElementById('gate-banner') : null);
@@ -185,8 +185,8 @@ export function renderDownloads(container, data, options = {}) {
     el('h3', { text: 'Certificates, Checksums & Upstream Pin' }),
     el('p', { text: 'Install the public certificate before running the MSI, and verify hashes against SHA256SUMS.txt.' }),
     el('dl', { className: 'data-list' }, [
-      ...makeDataRow('Public Cert (.cer)', makeLink(release.cert_cer_url, 'Download .cer')),
-      ...makeDataRow('Public Cert (.pem)', makeLink(release.cert_pem_url, 'Download .pem')),
+      ...makeDataRow('Public Cert (.cer)', makeLink(isVerified && release.cert_cer_url, 'Download .cer')),
+      ...makeDataRow('Public Cert (.pem)', makeLink(isVerified && release.cert_pem_url, 'Download .pem')),
       ...makeDataRow('Checksums', makeLink(release.sums_url, 'SHA256SUMS.txt')),
       ...makeDataRow('Workflow Run', makeLink(release.workflow_run_url, 'View GitHub Actions Run')),
       ...makeDataRow(

@@ -35,6 +35,8 @@
         "name": "Build and Sign Windows MSI",
         "conclusion": "failure",
         "failed_step": "Build and self-sign MSI",
+        "annotation": "Process completed with exit code 1.",
+        "logs_http_status": 403,
         "release_upload_step": "skipped"
       },
       {
@@ -105,6 +107,6 @@
     "The workflow file is not found by the GitHub Contents API at main.",
     "No successful run on the current main SHA was observed; the recorded run for 9486cbe5b1355a7e04dac21141fef679da846cee failed at Build and self-sign MSI, and all later build, evidence, and publish jobs were skipped.",
     "The v0.6.0-signed release tag is not found, so required assets cannot be downloaded or independently size/hash checked.",
-    "This lane has no authenticated gh session and is prohibited from pushing; it cannot repair main or publish a release."
+    "GitHub job and run logs returned HTTP 403. No GitHub CLI session or Git push credentials were available."
   ]
 }

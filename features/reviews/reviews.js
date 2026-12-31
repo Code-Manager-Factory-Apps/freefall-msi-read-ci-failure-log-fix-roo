@@ -24,7 +24,7 @@ function safeReportLink(path) {
 
 function renderFinding(finding) {
   const severity = finding?.severity || 'Unspecified severity';
-  const item = el('li', { className: 'review-finding' });
+  const item = el('li', { className: 'finding review-finding' });
   item.append(badge(severity, statusClass(severity)));
   item.append(el('strong', { text: finding?.location || 'Location not recorded' }));
   item.append(el('p', { text: finding?.description || 'Finding description not recorded.' }));
@@ -33,10 +33,12 @@ function renderFinding(finding) {
 }
 
 function renderReview(review, expectedName) {
-  const article = el('article', { className: 'review-card' });
+  const tone = statusClass(review?.verdict);
+  const verdict = tone === 'status-pass' ? 'pass' : tone === 'status-fail' ? 'fail' : 'inconclusive';
+  const article = el('article', { className: 'review-card', dataset: { verdict } });
   const heading = el('div', { className: 'review-card-heading' });
   heading.append(el('h3', { text: review?.name || expectedName }));
-  heading.append(badge(review?.verdict || 'No verdict recorded', statusClass(review?.verdict)));
+  heading.append(badge(review?.verdict || 'No verdict recorded', tone));
   article.append(heading);
   if (review?.role) article.append(el('p', { className: 'review-role', text: review.role }));
   if (review?.summary) article.append(el('p', { text: review.summary }));
@@ -88,7 +90,7 @@ export function renderReviews(container, data) {
   heading.append(el('h2', { text: 'Independent adversarial reviews' }));
   heading.append(el('p', { text: `Three separate reviews cover ${THREAT_CATEGORIES.length} threat categories each.` }));
   fragment.append(heading);
-  const grid = el('div', { className: 'reviews-grid' });
+  const grid = el('div', { className: 'review-grid' });
   for (const [id, name] of EXPECTED) grid.append(renderReview(byId.get(id), name));
   fragment.append(grid);
   container.replaceChildren(fragment);

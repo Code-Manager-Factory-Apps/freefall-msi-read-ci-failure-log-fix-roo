@@ -29,6 +29,8 @@ SKIP_DIRS: frozenset[str] = frozenset(
 FORBIDDEN_EXTENSIONS: frozenset[str] = frozenset(
     {
         ".pfx",
+        ".key",
+        ".pvk",
         ".p12",
         ".snk",
         ".jks",

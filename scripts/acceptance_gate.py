@@ -56,6 +56,7 @@ def main():
     parser.add_argument("--root", default=".")
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument("--pre-release", action="store_true")
+    mode.add_argument("--before-publish", action="store_true")
     mode.add_argument("--strict", action="store_true")
     args = parser.parse_args()
     root = Path(args.root).resolve()
@@ -69,39 +70,78 @@ def main():
     add(results, "release_tooling", tooling)
     ok, detail = run_script(root, "scripts/validate_inputs.py", ("--root", str(root)))
     add(results, "validate_inputs", ok, detail)
-    if args.strict:
+    if args.strict or args.before_publish:
         evidence = read_json(root / "data/evidence.json")
-        release = evidence.get("release", {}) if isinstance(evidence, dict) else {}
-        ok, detail = live_msi(release.get("msi_url") if isinstance(release, dict) else None)
-        add(results, "live_release_msi", ok, detail)
-        digest = str(release.get("msi_sha256", "")) if isinstance(release, dict) else ""
-        downloaded = str(release.get("downloaded_sha256", "")) if isinstance(release, dict) else ""
-        add(results, "release_sha256", bool(digest and digest.lower() == downloaded.lower() and release.get("sha256_match") is True))
+        if args.strict:
+            release = evidence.get("release", {}) if isinstance(evidence, dict) else {}
+            ok, detail = live_msi(release.get("msi_url") if isinstance(release, dict) else None)
+            add(results, "live_release_msi", ok, detail)
+            digest = str(release.get("msi_sha256", "")) if isinstance(release, dict) else ""
+            downloaded = str(release.get("downloaded_sha256", "")) if isinstance(release, dict) else ""
+            add(results, "release_sha256", bool(len(digest) == 64 and release.get("msi_verified") is True and digest.lower() == downloaded.lower() and release.get("sha256_match") is True))
         signatures = evidence.get("signatures", {})
         def signature_ok(value):
             if not isinstance(value, dict):
                 return False
-            if value.get("valid") is True:
-                return True
-            return str(value.get("status", "")).lower() in ("valid", "verified", "validsignature", "valid signature")
+            if value.get("valid") is False:
+                return False
+            status = value.get("authenticode_status", value.get("status"))
+            if status is None:
+                return value.get("valid") is True
+            return str(status).lower() in ("valid", "verified", "validsignature", "valid signature")
         add(results, "authenticode", isinstance(signatures, dict) and all(signature_ok(signatures.get(k)) for k in ("msi", "client_exe")))
-        add(results, "content_diff", isinstance(evidence.get("diff"), dict) and evidence["diff"].get("status", "PASS").upper() == "PASS")
+        diff_obj = evidence.get("content_diff", evidence.get("diff"))
+        add(results, "content_diff", isinstance(diff_obj, dict) and str(diff_obj.get("status", "")).upper() == "PASS")
+        hygiene = evidence.get("secret_hygiene", evidence.get("hygiene", {}))
+        add(results, "recorded_secret_hygiene", isinstance(hygiene, dict)
+            and str(hygiene.get("status", "")).lower() == "pass"
+            and not any(hygiene.get(k) for k in ("violations", "findings", "symlinks")))
         scans = evidence.get("scans", [])
         if isinstance(scans, dict):
             scans = list(scans.values())
+        clean_states = ("clean", "pass", "passed", "no_threats_found", "no threats found")
         for label in ("Microsoft Defender", "ClamAV", "VirusTotal"):
-            match = next((x for x in scans if isinstance(x, dict) and (x.get("scanner") == label or x.get("name") == label)), {})
-            state = str(match.get("status", match.get("result", ""))).lower()
-            clean = state in ("clean", "pass", "passed", "no_threats_found", "no threats found")
-            add(results, "scan:" + label.lower().replace(" ", ""), clean, state or "missing")
-        review_data = read_json(root / "data/reviews.json")
-        review_data = review_data.get("reviews", review_data) if isinstance(review_data, dict) else {}
+            match = next(
+                (
+                    x for x in scans
+                    if isinstance(x, dict) and (x.get("scanner") == label or x.get("name") == label or x.get("tool") == label)
+                ),
+                None,
+            )
+            if not isinstance(match, dict):
+                add(results, "scan:" + label.lower().replace(" ", ""), False, "missing")
+                continue
+            state = str(match.get("status", match.get("result", ""))).strip().lower()
+            add(results, "scan:" + label.lower().replace(" ", ""), state in clean_states, state or "missing")
+        raw_reviews = read_json(root / "data/reviews.json")
+        reviews_section = raw_reviews.get("reviews", raw_reviews) if isinstance(raw_reviews, dict) else raw_reviews
+        if isinstance(reviews_section, list):
+            review_data = {
+                item["id"]: item
+                for item in reviews_section
+                if isinstance(item, dict) and isinstance(item.get("id"), str)
+            }
+        elif isinstance(reviews_section, dict):
+            review_data = reviews_section
+        else:
+            review_data = {}
         for name in REVIEW_NAMES:
             review = review_data.get(name, {}) if isinstance(review_data, dict) else {}
             verdict = review.get("verdict", "") if isinstance(review, dict) else ""
+            verdict_str = verdict.strip() if isinstance(verdict, str) else ""
+            verdict_ok = verdict_str.lower() in ("pass", "approved", "approve", "clear")
             categories = review.get("threat_categories", review.get("categories", {})) if isinstance(review, dict) else {}
-            has_six = (isinstance(categories, dict) and len(categories) >= 6) or (isinstance(categories, list) and len(categories) >= 6)
-            add(results, "review:" + name, str(verdict).lower() in ("pass", "approved", "approve", "clear") and has_six, f"verdict={verdict}; six_categories={has_six}")
+            if isinstance(categories, dict):
+                assessed_count = len(categories)
+            elif isinstance(categories, list):
+                assessed_count = sum(
+                    1 for c in categories
+                    if isinstance(c, dict) and str(c.get("status", "")).lower() == "assessed"
+                )
+            else:
+                assessed_count = 0
+            has_six = assessed_count >= 6
+            add(results, "review:" + name, verdict_ok and has_six, f"verdict={verdict_str}; six_categories={has_six}")
         ok, detail = run_script(root, "scripts/check_secret_hygiene.py", ("--root", str(root)))
         add(results, "secret_hygiene", ok, detail)
         symlinks = [str(p.relative_to(root)) for p in root.rglob("*") if p.is_symlink() and ".git" not in p.parts]

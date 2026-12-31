@@ -33,16 +33,30 @@ def scan_entry(source, name, key):
     if not isinstance(value, dict) or not value:
         return None
     entry = dict(value)
-    entry["name"] = name
-    entry["scanner"] = name
+    entry["tool"] = name
+    if "permalink" in entry:
+        entry["lookup_url"] = entry["permalink"]
     return entry
 
 
 def review_verdicts(raw):
+    data = {}
     if isinstance(raw, dict):
-        data = raw.get("reviews", raw)
-    else:
-        data = {}
+        reviews_raw = raw.get("reviews", raw)
+        if isinstance(reviews_raw, dict):
+            data = reviews_raw
+        elif isinstance(reviews_raw, list):
+            data = {
+                item["id"]: item
+                for item in reviews_raw
+                if isinstance(item, dict) and isinstance(item.get("id"), str)
+            }
+    elif isinstance(raw, list):
+        data = {
+            item["id"]: item
+            for item in raw
+            if isinstance(item, dict) and isinstance(item.get("id"), str)
+        }
     result = {}
     for name in REVIEW_NAMES:
         value = data.get(name)
@@ -80,22 +94,53 @@ def main():
             else:
                 evidence.setdefault(key, value)
 
+    windows_verify = load(args.windows_verify, {})
+    if isinstance(windows_verify, dict) and isinstance(windows_verify.get("signatures"), dict):
+        evidence["signatures"] = {
+            k: dict(v) if isinstance(v, dict) else v
+            for k, v in windows_verify["signatures"].items()
+        }
+
+    for key, signature in evidence.get("signatures", {}).items():
+        if isinstance(signature, dict):
+            signature.setdefault("authenticode_status", signature.get("status", "not_available"))
+            signature.setdefault("thumbprint", signature.get("signer_thumbprint"))
+            signature.setdefault("timestamped", bool(signature.get("timestamper_subject")))
+            signature.setdefault("get_authenticode_output", signature.get("status_message", ""))
+            if key == "client_exe":
+                signature.setdefault("signed", bool(signature.get("thumbprint")))
+
     scans = []
-    inputs = (("defender", load(args.windows_verify, {})), ("clamav", load(args.clamav, {})), ("virustotal", load(args.vt, {})))
+    inputs = (("defender", windows_verify), ("clamav", load(args.clamav, {})), ("virustotal", load(args.vt, {})))
     for key, source in inputs:
         item = scan_entry(source, SCAN_NAMES[key], key)
         if item and item not in scans:
             scans.append(item)
-    evidence["scans"] = scans
+    if any((args.windows_verify, args.clamav, args.vt)):
+        evidence["scans"] = scans
     reviews = review_verdicts(load(args.reviews, {}))
     evidence["reviews"] = reviews
-    for field in ("diff", "hygiene"):
-        value = load(getattr(args, field), None)
-        if value is not None:
-            evidence[field] = value
+    diff = load(args.diff)
+    if isinstance(diff, dict):
+        diff.setdefault("total_files", diff.get("counts", {}).get("signed_files"))
+        diff.setdefault("modified_files", diff.get("allowed_diffs", []) + diff.get("unexpected_diffs", []))
+        evidence["content_diff"] = diff
+    hygiene = load(args.hygiene)
+    if isinstance(hygiene, dict):
+        hygiene["status"] = str(hygiene.get("status", "unknown")).lower()
+        hygiene.setdefault("files_scanned", hygiene.get("scanned_files"))
+        hygiene.setdefault("violations", hygiene.get("findings", []))
+        evidence["secret_hygiene"] = hygiene
 
     cert = evidence.setdefault("certificate", {})
     if isinstance(cert, dict):
+        if isinstance(manifest, dict):
+            if manifest.get("cert_subject") and not cert.get("subject"):
+                cert["subject"] = manifest["cert_subject"]
+            if manifest.get("cert_thumbprint") and not cert.get("thumbprint_sha1"):
+                cert["thumbprint_sha1"] = manifest["cert_thumbprint"]
+        if isinstance(windows_verify, dict) and windows_verify.get("cert_thumbprint") and not cert.get("thumbprint_sha1"):
+            cert["thumbprint_sha1"] = windows_verify["cert_thumbprint"]
         cert["public_cer_path"] = "public-cert/Freefall-v0.6.0-SelfSigned.cer"
         cert["public_pem_path"] = "public-cert/Freefall-v0.6.0-SelfSigned.pem"
 

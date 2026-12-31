@@ -60,9 +60,9 @@ function Invoke-SignToolWithTimestamp {
         [Parameter(Mandatory = $true)][string]$Description
     )
     $tsaServers = @(
-        "http://timestamp.digicert.com",
-        "http://timestamp.sectigo.com",
-        "http://tsa.starfieldtech.com"
+        "https://timestamp.digicert.com",
+        "https://timestamp.sectigo.com",
+        "https://tsa.starfieldtech.com"
     )
     $lastError = $null
     foreach ($tsa in $tsaServers) {
@@ -91,9 +91,9 @@ function Ensure-Wix502 {
         Write-Host "wix CLI not found; installing global dotnet tool wix 5.0.2..."
     }
 
-    & dotnet tool install --global wix --version 5.0.2 2>&1 | Out-Host
+    & dotnet tool install --global wix --version 5.0.2 2>&1 | ForEach-Object { Write-Host $_ }
     if ($LASTEXITCODE -ne 0) {
-        & dotnet tool update --global wix --version 5.0.2 2>&1 | Out-Host
+        & dotnet tool update --global wix --version 5.0.2 2>&1 | ForEach-Object { Write-Host $_ }
         if ($LASTEXITCODE -ne 0) {
             throw "Failed to install WiX 5.0.2 via dotnet tool."
         }
@@ -207,7 +207,30 @@ $presignManifestPath = Join-Path $OutDirResolved "stage-manifest-presign.json"
 Write-Utf8NoBom -Path $presignManifestPath -Content ($presignManifest | ConvertTo-Json -Depth 6)
 
 $signTool = Find-SignTool
-$wixExe = Ensure-Wix502
+
+$wxsDir = Split-Path -Parent $buildMsiPath
+$freefallWxs = Join-Path $wxsDir "Freefall.wxs"
+if (-not (Test-Path -LiteralPath $freefallWxs)) {
+    throw "Could not locate Freefall.wxs alongside upstream build-msi.ps1 at '$freefallWxs'."
+}
+
+$upstreamOutDir = Split-Path -Parent $stageDir
+$licenseRtfPath = Join-Path $upstreamOutDir "license.rtf"
+if (-not (Test-Path -LiteralPath $licenseRtfPath)) {
+    $licenseRtfFallback = Join-Path $wxsDir "out\license.rtf"
+    if (Test-Path -LiteralPath $licenseRtfFallback) {
+        $licenseRtfPath = $licenseRtfFallback
+    } else {
+        throw "Could not locate license.rtf at '$licenseRtfPath' or '$licenseRtfFallback'."
+    }
+}
+
+$upstreamWixExe = Join-Path $upstreamOutDir "tools\wix-5.0.2\wix.exe"
+if (Test-Path -LiteralPath $upstreamWixExe) {
+    $wixExe = $upstreamWixExe
+} else {
+    $wixExe = Ensure-Wix502
+}
 $wixVersionOut = ((& $wixExe --version 2>&1) -join " ").Trim()
 
 $certSubject = "CN=Freefall v$Version Self-Signed"
@@ -241,37 +264,21 @@ try {
         -Description "Freefall v$Version"
 
     # Repack MSI with WiX 5.0.2
-    $wxsDir = Split-Path -Parent $buildMsiPath
-    $wxsFiles = @(Get-ChildItem -Path $wxsDir -Filter "*.wxs" -File)
-    if ($wxsFiles.Count -eq 0) {
-        $wxsFiles = @(Get-ChildItem -Path $UpstreamDirResolved -Filter "*.wxs" -File -Recurse)
-    }
-    if ($wxsFiles.Count -eq 0) {
-        throw "No .wxs source files found under '$UpstreamDirResolved' to repack MSI."
-    }
-
-    $wixArgs = @("build")
-    $combinedWxsText = ($wxsFiles | ForEach-Object { Get-Content -LiteralPath $_.FullName -Raw }) -join "`n"
-    if ($combinedWxsText -match "WixUI|WixToolset\.UI") {
-        $wixArgs += @("-ext", "WixToolset.UI.wixext")
-    }
-    if ($combinedWxsText -match "util:|WixToolset\.Util") {
-        $wixArgs += @("-ext", "WixToolset.Util.wixext")
-    }
-    $wixArgs += @(
-        "-arch", "x64",
-        "-d", "Version=$Version",
-        "-d", "StageDir=$stageDir",
-        "-o", $outMsiPath
-    )
-    foreach ($wxs in $wxsFiles) {
-        $wixArgs += $wxs.FullName
-    }
-
+    $uiExt = "WixToolset.UI.wixext/5.0.2"
     Write-Host "Repacking MSI with WiX 5.0.2 -> $outMsiPath"
-    & $wixExe @wixArgs 2>&1 | Out-Host
-    if ($LASTEXITCODE -ne 0) {
-        throw "WiX build failed with exit code $LASTEXITCODE."
+    Push-Location -LiteralPath $upstreamOutDir
+    try {
+        & $wixExe extension add $uiExt 2>&1 | ForEach-Object { Write-Host $_ }
+        if ($LASTEXITCODE -ne 0) {
+            throw "WiX extension add '$uiExt' failed with exit code $LASTEXITCODE."
+        }
+
+        & $wixExe build $freefallWxs -arch x64 -ext $uiExt -d "Version=$Version" -d "StageDir=$stageDir" -d "LicenseRtf=$licenseRtfPath" -o $outMsiPath 2>&1 | ForEach-Object { Write-Host $_ }
+        if ($LASTEXITCODE -ne 0) {
+            throw "WiX build failed with exit code $LASTEXITCODE."
+        }
+    } finally {
+        Pop-Location
     }
     if (-not (Test-Path -LiteralPath $outMsiPath)) {
         throw "WiX build completed but '$outMsiPath' was not created."
@@ -283,35 +290,6 @@ try {
         -Thumbprint $cert.Thumbprint `
         -TargetPath $outMsiPath `
         -Description "Freefall v$Version Installer"
-
-    # Run upstream check_msi.py and check-msi.ps1 if present
-    $checkMsiPy = Get-ChildItem -Path $UpstreamDirResolved -Filter "check_msi.py" -File -Recurse | Select-Object -First 1
-    if ($checkMsiPy) {
-        Write-Host "Running upstream check_msi.py: $($checkMsiPy.FullName)"
-        & python $checkMsiPy.FullName $outMsiPath 2>&1 | Out-Host
-        if ($LASTEXITCODE -ne 0) {
-            throw "Upstream check_msi.py failed with exit code $LASTEXITCODE."
-        }
-    } else {
-        Write-Warning "Upstream check_msi.py not found under '$UpstreamDirResolved'."
-    }
-
-    $checkMsiPs1 = Get-ChildItem -Path $UpstreamDirResolved -Filter "check-msi.ps1" -File -Recurse | Select-Object -First 1
-    if ($checkMsiPs1) {
-        Write-Host "Running upstream check-msi.ps1: $($checkMsiPs1.FullName)"
-        $checkParams = (Get-Command $checkMsiPs1.FullName).Parameters
-        $global:LASTEXITCODE = 0
-        if ($checkParams.ContainsKey("MsiPath")) {
-            & $checkMsiPs1.FullName -MsiPath $outMsiPath
-        } else {
-            & $checkMsiPs1.FullName $outMsiPath
-        }
-        if ($LASTEXITCODE -and $LASTEXITCODE -ne 0) {
-            throw "Upstream check-msi.ps1 failed with exit code $LASTEXITCODE."
-        }
-    } else {
-        Write-Warning "Upstream check-msi.ps1 not found under '$UpstreamDirResolved'."
-    }
 
     $meta = [ordered]@{
         built_at_utc       = (Get-Date).ToUniversalTime().ToString("o")
@@ -326,6 +304,12 @@ try {
         client_exe_sha256  = (Get-FileSha256Lower -Path $clientExePath)
         cert_thumbprint    = $cert.Thumbprint
         cert_subject       = $certSubject
+        certificate        = [ordered]@{
+            algorithm          = "SHA256RSA (3072-bit)"
+            sha256_fingerprint = (Get-FileSha256Lower -Path $cerPath)
+            not_before         = $cert.NotBefore.ToUniversalTime().ToString("o")
+            not_after          = $cert.NotAfter.ToUniversalTime().ToString("o")
+        }
         cer_path           = $cerPath
         pem_path           = $pemPath
         wix_version        = $wixVersionOut

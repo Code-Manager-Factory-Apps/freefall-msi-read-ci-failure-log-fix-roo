@@ -41,7 +41,7 @@ export function clear(node) {
 
 /** Build a consistently styled, accessible status badge. */
 export function badge(label, status = '') {
-  const tone = String(status || label || 'neutral').toLowerCase().replace(/[^a-z0-9_-]+/g, '-');
+  const tone = String(status || label || 'neutral').toLowerCase().replace(/^status-/, '').replace(/[^a-z0-9_-]+/g, '-');
   return el('span', {
     className: `badge status-${tone}`,
     role: 'status',
